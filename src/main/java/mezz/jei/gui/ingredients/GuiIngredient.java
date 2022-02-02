@@ -24,10 +24,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.Tag;
 import net.minecraft.tags.TagCollection;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.fluids.FluidStack;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -37,6 +38,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
 public class GuiIngredient<T> extends GuiComponent implements IGuiIngredient<T> {
 	private static final Logger LOGGER = LogManager.getLogger();
@@ -217,14 +219,20 @@ public class GuiIngredient<T> extends GuiComponent implements IGuiIngredient<T> 
 				tooltipCallback.onTooltip(slotIndex, input, value, tooltip);
 			}
 
+			ResourceLocation tagEquivalent = null;
+			//TODO: Expand to be able to go based on IngredientHelper so that this could work with custom ingredient types
 			if (value instanceof ItemStack) {
 				//noinspection unchecked
 				Collection<ItemStack> itemStacks = (Collection<ItemStack>) this.allIngredients;
-				ResourceLocation tagEquivalent = getTagEquivalent(itemStacks);
-				if (tagEquivalent != null) {
-					final TranslatableComponent acceptsAny = new TranslatableComponent("jei.tooltip.recipe.tag", tagEquivalent);
-					tooltip.add(acceptsAny.withStyle(ChatFormatting.GRAY));
-				}
+				tagEquivalent = getTagEquivalent(itemStacks, ItemStack::getItem, ItemTags.getAllTags());
+			} else if (value instanceof FluidStack) {
+				//noinspection unchecked
+				Collection<FluidStack> fluidStacks = (Collection<FluidStack>) this.allIngredients;
+				tagEquivalent = getTagEquivalent(fluidStacks, FluidStack::getFluid, FluidTags.getAllTags());
+			}
+			if (tagEquivalent != null) {
+				final TranslatableComponent acceptsAny = new TranslatableComponent("jei.tooltip.recipe.tag", tagEquivalent);
+				tooltip.add(acceptsAny.withStyle(ChatFormatting.GRAY));
 			}
 			TooltipRenderer.drawHoveringText(poseStack, tooltip, xOffset + mouseX, yOffset + mouseY, value, ingredientRenderer);
 
@@ -235,22 +243,22 @@ public class GuiIngredient<T> extends GuiComponent implements IGuiIngredient<T> 
 	}
 
 	@Nullable
-	private static ResourceLocation getTagEquivalent(Collection<ItemStack> itemStacks) {
-		if (itemStacks.size() < 2) {
+	private static <TYPE, STACK> ResourceLocation getTagEquivalent(Collection<STACK> stacks, Function<STACK, TYPE> stackToType, TagCollection<TYPE> tagCollection) {
+		if (stacks.size() < 2) {
 			return null;
 		}
 
-		List<Item> items = itemStacks.stream()
+		List<TYPE> elements = stacks.stream()
 			.filter(Objects::nonNull)
-			.map(ItemStack::getItem)
+			.map(stackToType)
 			.toList();
+		//TODO: If there are any duplicates then we could just skip iterating all tags to check for a match as we know they won't be one
 
-		TagCollection<Item> collection = ItemTags.getAllTags();
-		Collection<Tag<Item>> tags = collection.getAllTags().values();
+		Collection<Tag<TYPE>> tags = tagCollection.getAllTags().values();
 		return tags.stream()
-			.filter(tag -> tag.getValues().equals(items))
+			.filter(tag -> tag.getValues().equals(elements))
 			.findFirst()
-			.map(collection::getId)
+			.map(tagCollection::getId)
 			.orElse(null);
 	}
 
